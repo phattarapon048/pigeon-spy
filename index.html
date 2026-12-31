@@ -635,7 +635,7 @@ addEventListener('contextmenu',e=>e.preventDefault());
 const alive=()=>me.idx>=0&&me.stun<=0;
 const doPeck=()=>{if(!alive())return;if(me.air){me.dive=1;return}me.peck=.75;me.dance=0;snd('peck',.5)};
 /* first press: a dodge roll the way you are steering. Press again in the air: beat your wings */
-const doFly=()=>{if(!alive())return;me.peck=0;me.dance=0;if(me.air||me.roll>0||me.rcd>0){if(me.y>7)return;me.roll=0;me.dive=0;me.vy=slowed()?3.6:4.6;snd('flap',.7);return}
+let lastFly=-1e9;const doFly=()=>{if(!alive())return;const tn=performance.now(),quick=tn-lastFly<450;lastFly=tn;me.peck=0;me.dance=0;if(me.air||me.roll>0||me.rcd>0||quick){if(me.y>7)return;me.roll=0;me.dive=0;me.vy=slowed()?3.6:4.6;snd('flap',.7);return}
  me.roll=.5;me.rcd=.75;me.vy=2.4;const l=Math.hypot(jx,jy),kx=(keys.KeyD?1:0)-(keys.KeyA?1:0),ky=(keys.KeyS?1:0)-(keys.KeyW?1:0);me.ra=l>.15?yaw+Math.PI-Math.atan2(jx,-jy):kx||ky?yaw+Math.PI-Math.atan2(kx,-ky):me.h;snd('flap',.5)};
 const doGun=()=>{if(!alive())return;me.arm=me.arm?0:1;me.dance=0;me.peck=0;load=Math.max(load,.35)};
 const doDance=()=>{setDance(me.dance%4+1)};
@@ -668,13 +668,13 @@ function interp(now,dt){
  for(let n=0;n<N;n++){const a=A.b[n],b=B.b[n],v=view[n];let x,y,z,h,ac;
   if(n===me.idx&&g.ph==='play'){x=me.x;y=me.y;z=me.z;h=me.h;ac=me.stun>0?6:me.roll>0?13:me.arm?3:me.act;v.m=me.rev>0}
   else{const j=Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z)>3;const q=j?1:k;x=a.x+(b.x-a.x)*q;y=a.y+(b.y-a.y)*q;z=a.z+(b.z-a.z)*q;h=a.h+angd(a.h,b.h)*q;ac=k>.5?b.a:a.a;v.m=k>.5?b.m:a.m}
-  const s=Math.hypot(x-v.x,z-v.z)/dt;v.v+=((s>12?0:s)-v.v)*Math.min(1,dt*12);v.vs=(v.vs||0)+(clamp((y-v.y)/dt,-6,6)-(v.vs||0))*Math.min(1,dt*9);if(ac===13)v.rt=(v.a===13?v.rt:0)+dt;v.x=x;v.y=y;v.z=z;v.h=h;v.a=ac;
+  const s=Math.hypot(x-v.x,z-v.z)/dt;v.v+=((s>12?0:s)-v.v)*Math.min(1,dt*12);v.vs=(v.vs||0)+(clamp((y-v.y)/dt,-6,6)-(v.vs||0))*Math.min(1,dt*9);if(ac===13&&!(v.rt>0))v.rt=.001;if(v.rt>0){v.rt+=dt;if(ac!==13&&(v.rt<.16||v.rt>.52))v.rt=0}v.x=x;v.y=y;v.z=z;v.h=h;v.a=ac;
   v.ph+=v.v*dt*5.2;v.pk+=((ac===1?1:0)-v.pk)*Math.min(1,dt*14);const air=ac===2||(ac===3&&y>floorAt(x,y,z)+.15);v.fl+=((air?1:0)-v.fl)*Math.min(1,dt*14);if(isD(ac))v.ds=DA.indexOf(ac);v.dc+=((isD(ac)?1:0)-v.dc)*Math.min(1,dt*9);if(ac===8&&v.pa!==8)snd('coo',vol(x,z));v.pa=ac;v.dd+=((ac===4?1:0)-v.dd)*Math.min(1,dt*10)}
 }
 const GN=['gun','gunR','gunB'],kick={};let wpOf={};
 function draw(now){wpOf={};for(const id in g.P){const p=g.P[id];if(p[2]>=0)wpOf[p[2]]=clamp(p[8]|0,0,2)}const t=now/1000,bt=t*Math.PI*3.8;let sn=0;
  for(let i=0;i<N;i++){const v=view[i],mv=Math.min(1,v.v/1.4)*(1-v.fl),c=Math.sin(v.ph),dc=v.dc,D=v.ds,ds=Math.sin(bt/2),hop=[Math.abs(ds)*.16,Math.abs(Math.sin(bt))*.07,Math.max(0,ds)*.55,0][D]*dc,stn=v.a===6;
-  M.compose(V.set(v.x,v.y+v.dd*.45+hop,v.z),Q.setFromEuler(E.set(-v.fl*.15+dc*[-.3,-.15,-.35,.12+Math.sin(bt)*.1][D],v.h+dc*(D===0?Math.sin(bt/4)*.7:D===1?(bt/2)%TAU:0),v.dd*2.9+dc*ds*[.28,.1,0,.05][D]+(stn?Math.sin(t*9)*.18:0),'YXZ')),Math.hypot(v.x-cam.position.x,v.y+.6-cam.position.y,v.z-cam.position.z)<1.35?U.set(0,0,0):U.set(1.15,1.15,1.15));E.order='XYZ';if(v.a===13){const q=Math.min(1,(v.rt||0)/.5)*TAU;M.multiply(M2.makeTranslation(0,.52,0)).multiply(M2.makeRotationX(q)).multiply(M2.makeTranslation(0,-.52,0))}const gl=clamp(-(v.vs||0)*1.1,0,1);
+  M.compose(V.set(v.x,v.y+v.dd*.45+hop,v.z),Q.setFromEuler(E.set(-v.fl*.15+dc*[-.3,-.15,-.35,.12+Math.sin(bt)*.1][D],v.h+dc*(D===0?Math.sin(bt/4)*.7:D===1?(bt/2)%TAU:0),v.dd*2.9+dc*ds*[.28,.1,0,.05][D]+(stn?Math.sin(t*9)*.18:0),'YXZ')),Math.hypot(v.x-cam.position.x,v.y+.6-cam.position.y,v.z-cam.position.z)<1.35?U.set(0,0,0):U.set(1.15,1.15,1.15));E.order='XYZ';if(v.rt>.15){const k=Math.min(1,(v.rt-.15)/.37),q=k*k*(3-2*k)*TAU;M.multiply(M2.makeTranslation(0,.52,0)).multiply(M2.makeRotationX(q)).multiply(M2.makeTranslation(0,-.52,0))}const gl=clamp(-(v.vs||0)*1.1,0,1);
   part('body',i,0,0,0,v.pk*.28,0,0);
   const bob=c*.05*mv,pk=v.pk*(1.75+Math.sin(t*15+i)*.28),lk=mv<.2&&!v.pk?Math.sin(t*.7+i*2.1)*.5:0;
   const hr=[0,.6-v.pk*.09,.27+bob+v.pk*.05+(v.a===8?.05:0)+dc*Math.sin(bt)*(D===3?.1:.06),pk+v.fl*.35+dc*(D===3?.55+Math.sin(bt)*.75:.25),lk*(1-v.fl),dc*ds*(D===0?.35:D===3?.15:0)];part('head',i,...hr);if(v.m)part('mask',i,...hr);else IM.mask.setMatrixAt(i,HIDE);if(stn)for(let k=0;k<3&&sn<12;k++){const q=t*5+k*TAU/3;stars.setMatrixAt(sn++,M2.makeTranslation(v.x+Math.cos(q)*.4,v.y+1.35,v.z+Math.sin(q)*.4))}
